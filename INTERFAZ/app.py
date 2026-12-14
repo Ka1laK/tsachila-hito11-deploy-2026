@@ -31,10 +31,10 @@ VISTA_PLANTAS = "🌿 Catálogo de plantas"
 VISTA_INTERNO = "🔬 Cómo funciona"
 
 EJEMPLOS = [
-    ("🐍 Mordedura de serpiente", "¿Qué plantas o preparaciones se usan para tratar la mordedura de serpiente?"),
-    ("🫁 Tos y gripe", "¿Qué remedios tradicionales se emplean para la tos, la gripe y las afecciones respiratorias?"),
-    ("🔴 Usos del achiote", "¿Qué usos medicinales y rituales tiene el achiote (Bixa orellana) entre los Tsáchila?"),
-    ("🧙 El poné", "¿Quién es el poné y qué papel tiene en la medicina Tsáchila?"),
+    ("📚 Inventario UNI-SHU", "¿Qué describe el inventario del Centro Cultural UNI-SHU?"),
+    ("🌱 Nombre científico", "¿Qué nombre científico se documenta para la planta achiote?"),
+    ("🔴 Familia del achiote", "¿Cuál es la familia botánica de la planta Bixa orellana?"),
+    ("🏺 Fuentes", "¿Qué documentos respaldan las relaciones del achiote?"),
 ]
 
 CATEGORIAS = {
