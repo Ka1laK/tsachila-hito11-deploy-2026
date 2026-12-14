@@ -8,6 +8,8 @@ import zipfile
 from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parent
+if not (ROOT / "cloud/fuentes_autorizadas.json").is_file():
+    raise RuntimeError("Falta la lista de fuentes autorizadas para la aplicación pública.")
 ARCHIVO = ROOT / "cloud/demo_index.zip"
 HUELLA = "8e7ea6014fd4f492afc0a99e889661e301d08644799dd043eda52b8d187b1bda"
 if hashlib.sha256(ARCHIVO.read_bytes()).hexdigest() != HUELLA:

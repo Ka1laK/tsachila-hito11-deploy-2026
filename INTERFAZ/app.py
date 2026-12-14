@@ -258,19 +258,22 @@ with st.sidebar:
                                 help="Pégala aquí o guárdala en Windows para no repetirlo (ver INSTRUCCIONES.md).")
 
     modo = st.radio("Recuperación", ["Agente", "RAG tradicional", "GraphRAG"], index=0)
-    permitir_groq = st.checkbox("Autorizo enviar esta consulta y su evidencia a Groq", value=False,
-        help="Actívalo solo si tienes permiso para procesar las fuentes recuperadas en ese servicio.")
     carpeta_fuentes = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Archivos", "corpus_rag_tsachila")
     if os.getenv("PUBLIC_DEPLOYMENT") == "true":
         coleccion, _ = motor.cargar_recursos()
         documentos = sorted({m["fuente"] for m in coleccion.get(include=["metadatas"])["metadatas"]})
+        fuentes_autorizadas = motor.fuentes_publicas_autorizadas(documentos)
+        documentos = fuentes_autorizadas
         st.caption(f"Demostración cloud: {len(documentos)} documento(s) y {stats['vectores']:,} fragmentos; no representa todo el corpus.")
+        st.caption("Tu consulta y los fragmentos autorizados se procesan con Groq. Evita incluir datos personales o clínicos.")
     else:
+        permitir_groq = st.checkbox("Autorizo enviar esta consulta y su evidencia a Groq", value=False,
+            help="Actívalo solo si tienes permiso para procesar las fuentes recuperadas en ese servicio.")
         documentos = sorted(f for f in os.listdir(carpeta_fuentes) if f.lower().endswith(".pdf")) if os.path.isdir(carpeta_fuentes) else []
-    fuentes_autorizadas = st.multiselect("Documentos autorizados para Groq", documentos, disabled=not permitir_groq,
-        help="Selecciona únicamente documentos que tengas permiso de enviar al proveedor.")
-    if not permitir_groq:
-        api_key = ""
+        fuentes_autorizadas = st.multiselect("Documentos autorizados para Groq", documentos, disabled=not permitir_groq,
+            help="Selecciona únicamente documentos que tengas permiso de enviar al proveedor.")
+        if not permitir_groq:
+            api_key = ""
 
     with st.expander("⚙️ Opciones avanzadas"):
         k = st.slider("Fragmentos a recuperar", 1, 10, 4, help="Cuántos fragmentos se entregan al LLM como evidencia.")
@@ -279,7 +282,8 @@ with st.sidebar:
         solo_foco = st.checkbox("Buscar solo en sus fichas", value=False, disabled=ss.foco_sel == "— Ninguna —")
         reescribir = st.checkbox("Corregir la pregunta antes de buscar", value=True,
                                  help="Groq reescribe tu pregunta en español claro (corrige faltas y lenguaje coloquial) antes de buscar. Requiere la clave de Groq.")
-    st.caption("🔑 Groq configurado" if api_key and fuentes_autorizadas else "Sin envío a Groq: selecciona la autorización y los documentos permitidos para generar.")
+    if not api_key or not fuentes_autorizadas:
+        st.caption("La generación de respuestas no está disponible por el momento.")
     st.caption("La información es documental y no sustituye la atención médica profesional.")
 
 
@@ -429,8 +433,8 @@ def mostrar_respuesta(msg, idx):
     if msg.get("error"):
         st.error(f"No se pudo redactar la respuesta con Groq: {msg['error']}")
     if msg.get("sin_llm"):
-        st.markdown('<div class="aviso">🔑 Sin clave, autorización o documentos permitidos no se redacta la respuesta; abajo está la evidencia recuperada.</div>',
-                    unsafe_allow_html=True)
+        if not msg.get("error"):
+            st.warning("Ahora no puedo generar una respuesta. Puedes revisar las fuentes recuperadas o intentarlo más tarde.")
     elif msg["content"]:
         st.markdown(resaltar_citas(msg["content"], msg["validas"]), unsafe_allow_html=True)
     for valida, literal in msg.get("citas_grafo", []):
@@ -491,6 +495,11 @@ def procesar(pregunta, k, solo_foco, api_key, reescribir):
     if not aceptar_consulta():
         ss.historial.append({"role": "assistant", "content": "El servicio está ocupado. Inténtalo de nuevo en un minuto.", "entrada_invalida": True})
         st.rerun()
+    previa_orientacion = len(ss.historial) > 1 and ss.historial[-2].get("respuesta_directa")
+    if motor.consulta_tratamiento_infeccion(pregunta) or (previa_orientacion and motor.seguimiento_de_orientacion(pregunta)):
+        contenido = motor.ORIENTACION_INFECCION_DETALLE if previa_orientacion and motor.seguimiento_de_orientacion(pregunta) else motor.ORIENTACION_INFECCION
+        ss.historial.append({"role": "assistant", "content": contenido, "respuesta_directa": True})
+        st.rerun()
     with st.chat_message("assistant", avatar="🌿"):
         with st.spinner("Buscando en el corpus y redactando la respuesta…"):
             consulta, info_reescritura = pregunta, None
@@ -507,7 +516,7 @@ def procesar(pregunta, k, solo_foco, api_key, reescribir):
             def buscar_documentos():
                 return motor.recuperar(pregunta, k=k, plantas_foco=plantas, solo_foco=solo_foco and bool(plantas),
                                        pregunta_busqueda=consulta, reescritura=info_reescritura,
-                                       fuentes_permitidas=fuentes_autorizadas if api_key and fuentes_autorizadas else None)
+                                       fuentes_permitidas=fuentes_autorizadas if os.getenv("PUBLIC_DEPLOYMENT") == "true" or (api_key and fuentes_autorizadas) else None)
 
             herramientas = []
             if modo == "Agente":
@@ -606,6 +615,8 @@ def vista_consulta():
             with st.chat_message("assistant", avatar="🌿"):
                 if msg.get("entrada_invalida"):
                     st.warning(msg["content"])
+                elif msg.get("respuesta_directa"):
+                    st.markdown(msg["content"])
                 else:
                     mostrar_respuesta(msg, i)
 
